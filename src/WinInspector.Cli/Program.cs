@@ -10,11 +10,25 @@ internal static class Program
  {
   var fromArgumentsFile=false;
   try{if(args.Length==2&&args[0].Equals("-ArgumentsFile",StringComparison.OrdinalIgnoreCase)){args=Elevation.ReadArguments(args[1]);fromArgumentsFile=true;}}
-  catch(Exception ex){Console.Error.WriteLine(ex.Message);return 1;}
+  catch(Exception ex){ReportArgumentsFileFailure(ex.Message);return 1;}
   if(GuiOptionsMapper.IsAutoRunWithoutGui(args)){Console.Error.WriteLine("不明な引数: -GuiAutoRun");return 1;}
   var startup=StartupMode.Decide(args,Environment.UserInteractive,Console.IsInputRedirected,Console.IsOutputRedirected,Console.IsErrorRedirected,fromArgumentsFile);
   return startup==StartupKind.Gui?GuiHost.Run(args):RunCli(args);
  }
+ /// <summary>
+ /// The elevated child may run where nobody sees its console (the parent window is already closed). When the
+ /// console is not redirected, a message box shows the failure as well.
+ /// </summary>
+ private static void ReportArgumentsFileFailure(string message)
+ {
+  Console.Error.WriteLine(message);
+  if(Console.IsOutputRedirected||Console.IsErrorRedirected)return;
+  var thread=new Thread(()=>System.Windows.Forms.MessageBox.Show("引数ファイルを読み込めませんでした：" + message,"WinInspector",System.Windows.Forms.MessageBoxButtons.OK,System.Windows.Forms.MessageBoxIcon.Error));
+  thread.SetApartmentState(ApartmentState.STA);
+  thread.Start();
+  thread.Join();
+ }
+
  private static int RunCli(string[] args)
  {
   args=GuiOptionsMapper.StripGuiFlags(args);

@@ -430,6 +430,121 @@ public class GuiTests
         Assert.Equal(99, applied.UnusedDays);
     }
 
+    // --- Apps mode: folder problems are notes, not errors ---
+
+    [Fact]
+    public void AppsModeReportsMissingTargetsAndBadExcludesAsNotesOnly()
+    {
+        var probe = ProbeWith(@"C:\Users");
+        var settings = Baseline() with { Mode = "Apps", Excludes = [@"Relative\Cache"] };
+        var result = Validate(settings, probe, @"C:\Gone");
+        Assert.True(result.IsValid);
+        Assert.Empty(result.Errors);
+        Assert.Contains(result.Notes, note => note.Contains(@"C:\Gone"));
+        Assert.Contains(result.Notes, note => note.Contains(@"Relative\Cache"));
+    }
+
+    [Fact]
+    public void AppsModeReportsDuplicateAndJunctionTargetsAsNotes()
+    {
+        var probe = ProbeWith(@"C:\Data", @"C:\Link");
+        probe.Reparse.Add(@"C:\Link");
+        var result = Validate(Baseline() with { Mode = "Apps" }, probe, @"C:\Data", @"c:\DATA", @"C:\Link");
+        Assert.True(result.IsValid);
+        Assert.Empty(result.Errors);
+        Assert.Contains(result.Notes, note => note.Contains("既に追加"));
+        Assert.Contains(result.Notes, note => note.Contains("リンク"));
+    }
+
+    [Fact]
+    public void FilesModeStillBlocksOnMissingTargets()
+    {
+        var result = Validate(Baseline() with { Mode = "Files" }, ProbeWith(), @"C:\Gone");
+        Assert.False(result.IsValid);
+        Assert.Contains(result.Errors, issue => issue.Field == "targets");
+    }
+
+    [Fact]
+    public void AppsModeStillBlocksOnABadOutputFolder()
+    {
+        var probe = ProbeWith(@"C:\Users");
+        var result = Validate(Baseline() with { Mode = "Apps", OutputDir = @"relative\out" }, probe);
+        Assert.False(result.IsValid);
+        Assert.Contains(result.Errors, issue => issue.Field == "outputDir");
+    }
+
+    // --- Saved output folder: the default folder is saved as null ---
+
+    [Fact]
+    public void OutputFolderEqualToTheDefaultIsSavedAsNull()
+    {
+        const string defaultDir = @"C:\Users\me\AppData\Local\WinInspector\Logs";
+        Assert.Null(PathRules.OutputDirOrNull(@"c:\users\me\appdata\local\winInspector\logs\", defaultDir));
+        Assert.Null(PathRules.OutputDirOrNull("   ", defaultDir));
+        Assert.Null(PathRules.OutputDirOrNull(null, defaultDir));
+        Assert.Equal(@"D:\Out", PathRules.OutputDirOrNull(@" D:\Out ", defaultDir));
+    }
+
+    // --- Argument file for the elevated child ---
+
+    private const string ArgsId = "0123456789abcdef0123456789abcdef";
+
+    private static string ArgsName(string id = ArgsId) => "wininspector-args-" + id + ".txt";
+
+    private static readonly string[] ArgsFileLines = [ArgsId, "-Gui", "-Mode", "Files"];
+
+    private static readonly string[] ArgsFileLinesUpper = [" " + ArgsId.ToUpperInvariant() + " ", "-Gui"];
+
+    private static readonly string[] ExpectedGuiArgs = ["-Gui", "-Mode", "Files"];
+
+    private static readonly string[] ExpectedGuiOnly = ["-Gui"];
+
+    [Fact]
+    public void ArgumentsFileIsReadWhenItsIdLineMatchesTheName()
+    {
+        var args = WinInspector.Core.Cli.ArgumentsFile.Parse(ArgsName(), ArgsFileLines);
+        Assert.Equal(ExpectedGuiArgs, args);
+    }
+
+    [Fact]
+    public void ArgumentsFileIdMatchIgnoresCaseAndSpaces()
+    {
+        var args = WinInspector.Core.Cli.ArgumentsFile.Parse(ArgsName(), ArgsFileLinesUpper);
+        Assert.Equal(ExpectedGuiOnly, args);
+    }
+
+    [Fact]
+    public void ArgumentsFileWithAnotherIdIsRejected()
+    {
+        Assert.Throws<InvalidOperationException>(() =>
+            WinInspector.Core.Cli.ArgumentsFile.Parse(ArgsName(), ["ffffffffffffffffffffffffffffffff", "-Gui"]));
+    }
+
+    [Fact]
+    public void EmptyArgumentsFileIsRejected()
+    {
+        Assert.Throws<InvalidOperationException>(() => WinInspector.Core.Cli.ArgumentsFile.Parse(ArgsName(), []));
+    }
+
+    [Fact]
+    public void OversizedArgumentsFileIsRejected()
+    {
+        var oversized = new[] { ArgsId, new string('x', WinInspector.Core.Cli.ArgumentsFile.MaxBytes + 1) };
+        Assert.Throws<InvalidOperationException>(() => WinInspector.Core.Cli.ArgumentsFile.Parse(ArgsName(), oversized));
+    }
+
+    [Fact]
+    public void OnlyFilesNamedLikeAnArgumentsFileAreRecognised()
+    {
+        Assert.True(WinInspector.Core.Cli.ArgumentsFile.IsArgumentsFileName(ArgsName()));
+        Assert.True(WinInspector.Core.Cli.ArgumentsFile.IsArgumentsFileName(ArgsName().ToUpperInvariant()));
+        Assert.False(WinInspector.Core.Cli.ArgumentsFile.IsArgumentsFileName("notes.txt"));
+        Assert.False(WinInspector.Core.Cli.ArgumentsFile.IsArgumentsFileName("wininspector-args-short.txt"));
+        Assert.False(WinInspector.Core.Cli.ArgumentsFile.IsArgumentsFileName("wininspector-args-" + new string('g', 32) + ".txt"));
+        Assert.False(WinInspector.Core.Cli.ArgumentsFile.IsArgumentsFileName(ArgsName() + ".bak"));
+        Assert.Throws<InvalidOperationException>(() => WinInspector.Core.Cli.ArgumentsFile.Parse("notes.txt", [ArgsId, "-Gui"]));
+    }
+
     // --- Window placement ---
 
     private static readonly WindowBounds PrimaryWorkArea = new(0, 0, 1920, 1040);
