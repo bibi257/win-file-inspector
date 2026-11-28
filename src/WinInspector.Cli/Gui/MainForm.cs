@@ -711,14 +711,13 @@ internal sealed class MainForm : Form, IMessageFilter
     /// A multi-line text box takes the wheel only when its text overflows and it is not at the edge in the wheel's
     /// direction. The edge is judged from the characters at the top-left and bottom-right corners of the client area.
     /// Approximation: GetCharIndexFromPosition returns the nearest character, so the result may be off by one character
-    /// near the end of the text, the margins, or a trailing line break. To be checked on a real machine.
+    /// near the end of the text, the margins, or a trailing line break. It also returns a 16-bit index, so for text
+    /// longer than 65,536 characters the judgment can go wrong. To be checked on a real machine.
     /// </summary>
     private static bool TextBoxTakesWheel(TextBox text, bool up)
     {
         var size = text.ClientSize;
         if (size.Width <= 0 || size.Height <= 0) return false;
-        var overflows = TextRenderer.MeasureText(text.Text, text.Font, new Size(size.Width, int.MaxValue), TextFormatFlags.WordBreak).Height > size.Height;
-        if (!overflows) return false;
         var firstVisible = text.GetCharIndexFromPosition(new Point(0, 0));
         var lastVisible = text.GetCharIndexFromPosition(new Point(size.Width - 1, size.Height - 1));
         return TextScrollRule.ShouldTakeWheel(firstVisible, lastVisible, text.TextLength, up);

@@ -33,6 +33,25 @@ public class TextScrollRuleTests
     }
 
     [Fact]
+    public void ScrollingDownOneCharacterBeforeTheEndIsTaken()
+    {
+        Assert.True(TextScrollRule.ShouldTakeWheel(firstVisible: 0, lastVisible: TextLength - 2, textLength: TextLength, up: false));
+    }
+
+    [Fact]
+    public void ScrollingUpOneCharacterAwayFromTheTopIsTaken()
+    {
+        Assert.True(TextScrollRule.ShouldTakeWheel(firstVisible: 1, lastVisible: 20, textLength: TextLength, up: true));
+    }
+
+    [Fact]
+    public void SingleCharacterTextIsNotTakenInEitherDirection()
+    {
+        Assert.False(TextScrollRule.ShouldTakeWheel(firstVisible: 0, lastVisible: 0, textLength: 1, up: true));
+        Assert.False(TextScrollRule.ShouldTakeWheel(firstVisible: 0, lastVisible: 0, textLength: 1, up: false));
+    }
+
+    [Fact]
     public void EmptyTextIsNotTakenInEitherDirection()
     {
         Assert.False(TextScrollRule.ShouldTakeWheel(firstVisible: 0, lastVisible: 0, textLength: 0, up: true));
