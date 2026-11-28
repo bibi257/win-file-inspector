@@ -19,6 +19,13 @@ public static class GuiSettingsValidator
     {
         var errors = new List<GuiIssue>();
         var notes = new List<string>();
+        // Apps mode does not scan the folders (the target and exclude boxes are disabled), so their problems are notes only.
+        var appsOnly = settings.Mode == "Apps";
+        void FolderIssue(string field, string message)
+        {
+            if (appsOnly) notes.Add(message);
+            else errors.Add(new GuiIssue(field, message));
+        }
 
         if (settings.Mode is not ("All" or "Files" or "Apps"))
             errors.Add(new GuiIssue("mode", "モードは「すべて」「ファイルのみ」「アプリのみ」のいずれかです。"));
@@ -36,12 +43,12 @@ public static class GuiSettingsValidator
                 problem = $"「{target}」はリンク（ジャンクションなど）のため検査できません。リンク先のフォルダを直接追加してください。";
             if (problem is not null)
             {
-                errors.Add(new GuiIssue("targets", problem));
+                FolderIssue("targets", problem);
                 continue;
             }
             if (!keys.Add(PathRules.Key(target)))
             {
-                errors.Add(new GuiIssue("targets", $"「{target}」は既に追加されています。"));
+                FolderIssue("targets", $"「{target}」は既に追加されています。");
                 continue;
             }
             valid.Add(target);
@@ -59,7 +66,7 @@ public static class GuiSettingsValidator
         foreach (var exclude in settings.Excludes)
         {
             var problem = FolderProblem(exclude, probe);
-            if (problem is not null) errors.Add(new GuiIssue("excludes", problem));
+            if (problem is not null) FolderIssue("excludes", problem);
         }
 
         if (!string.IsNullOrWhiteSpace(settings.OutputDir))

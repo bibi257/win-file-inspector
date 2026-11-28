@@ -44,8 +44,12 @@ internal static class GuiSettingsStore
     public static void Save(GuiSettings settings)
     {
         var root = RootFolder;
-        if (new WindowsPathProbe().HasReparsePointOnPathChain(root))
+        var probe = new WindowsPathProbe();
+        if (probe.HasReparsePointOnPathChain(root))
             throw new IOException("保存先にリンク（ジャンクションなど）が含まれています。");
+        // The file itself: File.WriteAllText would follow a symbolic link and write to its target.
+        if (probe.IsReparsePoint(FilePath))
+            throw new IOException("設定ファイルがリンク（シンボリックリンクなど）のため上書きしません。");
         OutputFileWriter.EnsureDirectory(root, root);
         OutputFileWriter.Write(FilePath, root, GuiSettingsJson.Serialize(settings));
     }

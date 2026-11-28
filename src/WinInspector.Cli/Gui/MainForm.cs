@@ -382,7 +382,8 @@ internal sealed class MainForm : Form, IMessageFilter
         if (!validation.IsValid)
         {
             _status.Text = "入力内容を確認してください（" + validation.Errors.Count.ToString(CultureInfo.InvariantCulture) + " 件）";
-            ControlFor(validation.Errors[0].Field)?.Focus();
+            // A disabled control (for example the folder list in Apps mode) cannot take focus, so focus is left where it is.
+            if (ControlFor(validation.Errors[0].Field) is { Enabled: true } invalid) invalid.Focus();
             return;
         }
 
@@ -463,7 +464,10 @@ internal sealed class MainForm : Form, IMessageFilter
             _detail.Text = string.Empty;
         }
         ApplyEnabledState();
-        if (_closeWhenDone) Close();
+        // The "close when done" mark is used once and cleared, so it cannot close a later run's window.
+        var closeNow = _closeWhenDone;
+        _closeWhenDone = false;
+        if (closeNow) Close();
     }
 
     private static string StateText(RunState state, int errorCount) => state switch
@@ -504,10 +508,14 @@ internal sealed class MainForm : Form, IMessageFilter
                 e.Cancel = true;
                 return;
             }
-            _closeWhenDone = true;
-            RequestCancel();
-            e.Cancel = true;
-            return;
+            // The run may have ended while the dialog was open. Then there is nothing to cancel, and the normal close runs below.
+            if (_cts is not null)
+            {
+                _closeWhenDone = true;
+                RequestCancel();
+                e.Cancel = true;
+                return;
+            }
         }
 
         if (WindowState == FormWindowState.Normal) _bounds = new WindowBounds(Left, Top, Width, Height);
@@ -590,12 +598,12 @@ internal sealed class MainForm : Form, IMessageFilter
         var targets = _targets.Items.Cast<string>().ToArray();
         var defaults = DefaultTargetsNow();
         var isDefault = targets.Select(PathRules.Key).SequenceEqual(defaults.Select(PathRules.Key));
-        var output = _outputDir.Text.Trim();
         return new GuiSettings(
             ReadMode(),
             isDefault ? null : targets,
             _excludes.Items.Cast<string>().ToArray(),
-            output.Length == 0 ? null : output,
+            // Same idea as the targets above: the default folder is kept as null, not as its expanded path.
+            PathRules.OutputDirOrNull(_outputDir.Text, GuiSettingsStore.DefaultOutputDir),
             (int)_unusedDays.Value,
             (int)_folderDepth.Value,
             _isAdmin ? _runAsAdminSaved : _runAdmin.Checked,
